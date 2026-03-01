@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<body>
+<h2>WebRTC Camera</h2>
+<video id="video" autoplay playsinline width="300"></video>
+
+<script>
+async function start() {
+    console.log("Запуск getUserMedia");
+
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    document.getElementById("video").srcObject = stream;
+
+    const pc = new RTCPeerConnection();
+
+    stream.getTracks().forEach(track => pc.addTrack(track, stream));
+
+    pc.onicecandidate = async (event) => {
+        if (event.candidate === null) {
+            console.log("Отправка offer на сервер");
+
+            const response = await fetch("/offer", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify(pc.localDescription)
+            });
+
+            const answer = await response.json();
+            await pc.setRemoteDescription(answer);
+            console.log("Ответ получен");
+        }
+    };
+
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+}
+
+start().catch(e => console.error("Ошибка:", e));
+</script>
+
+</body>
+</html>
