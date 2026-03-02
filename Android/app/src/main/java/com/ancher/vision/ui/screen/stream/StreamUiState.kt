@@ -14,6 +14,8 @@ data class StreamUiState(
     val latestDetection: DetectionResult? = null,
     val emoji: String = "\uD83D\uDE10",
     val emojiLabel: String = "Neutral",
+    val latestServerCommand: String = "—",
+    val recentServerCommands: List<String> = emptyList(),
     val selectedResolution: String = "1280x720",
     val selectedFps: Int = 30,
     val serverAddress: String = "192.168.1.100",

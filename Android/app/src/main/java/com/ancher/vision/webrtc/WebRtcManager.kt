@@ -10,9 +10,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.webrtc.DefaultVideoDecoderFactory
@@ -59,6 +63,12 @@ class WebRtcManager @Inject constructor(
     private val _connectionStates = MutableStateFlow<Map<String, WebRtcConnectionState>>(emptyMap())
     val connectionStates: StateFlow<Map<String, WebRtcConnectionState>> =
         _connectionStates.asStateFlow()
+    private val _controlMessages = MutableSharedFlow<String>(
+        replay = 0,
+        extraBufferCapacity = 32,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val controlMessages: SharedFlow<String> = _controlMessages.asSharedFlow()
 
     private var eglBase: EglBase? = null
     private var factory: PeerConnectionFactory? = null
@@ -132,7 +142,11 @@ class WebRtcManager @Inject constructor(
                 onConnectionStateChange = { state ->
                     updateState(connectionId, peerInfo.hostAddress, state.name)
                 }
+                onControlMessage = { message ->
+                    _controlMessages.tryEmit(message)
+                }
                 prepareDataChannel() // reserved for future bidirectional control/data
+                enablePreparedDataChannel()
             }
 
             connections[connectionId] = wrapper

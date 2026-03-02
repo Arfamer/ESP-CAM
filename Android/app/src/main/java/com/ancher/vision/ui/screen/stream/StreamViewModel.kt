@@ -42,6 +42,7 @@ class StreamViewModel @Inject constructor(
     private var latestEmojiCandidate: Pair<String, String> = "\uD83D\uDE10" to "Neutral"
     private var emojiDebounceJob: Job? = null
     private var serverAddressUpdateJob: Job? = null
+    private var hasServerEmotionSignal: Boolean = false
 
     init {
         viewModelScope.launch {
@@ -65,11 +66,27 @@ class StreamViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            webRtcManager.controlMessages.collect { message ->
+                val command = message.trim().ifBlank { "unknown" }
+                hasServerEmotionSignal = true
+                latestEmojiCandidate = mapServerEmotionToUi(command)
+                _uiState.update { state ->
+                    val updated = (listOf(command) + state.recentServerCommands).take(5)
+                    state.copy(
+                        latestServerCommand = command,
+                        recentServerCommands = updated
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
             mediaPipeManager.results.collect { result ->
                 _uiState.update { it.copy(latestDetection = result) }
-                latestEmojiCandidate = when (result.type) {
-                    ResultType.FACE -> "\uD83D\uDE10" to "Neutral"
-                    ResultType.POSE -> "\uD83D\uDC4B" to "Wave"
+                if (!hasServerEmotionSignal) {
+                    latestEmojiCandidate = when (result.type) {
+                        ResultType.FACE -> "\uD83D\uDE10" to "Neutral"
+                        ResultType.POSE -> "\uD83D\uDC4B" to "Wave"
+                    }
                 }
             }
         }
@@ -214,7 +231,17 @@ class StreamViewModel @Inject constructor(
             stopStreamUseCase.stopAll()
             mediaPipeManager.stop()
             videoSourceRouter.stop()
-            _uiState.update { it.copy(isStreaming = false, isCameraRunning = false, connectionCount = 0) }
+            _uiState.update {
+                it.copy(
+                    isStreaming = false,
+                    isCameraRunning = false,
+                    connectionCount = 0,
+                    latestServerCommand = "—",
+                    recentServerCommands = emptyList()
+                )
+            }
+            hasServerEmotionSignal = false
+            latestEmojiCandidate = "\uD83D\uDE10" to "Neutral"
         }
     }
 
@@ -304,6 +331,20 @@ class StreamViewModel @Inject constructor(
                 }
                 delay(500) // 2 Hz
             }
+        }
+    }
+
+    private fun mapServerEmotionToUi(command: String): Pair<String, String> {
+        return when (command.trim().lowercase()) {
+            "happy", "happiness", "joy" -> "\uD83D\uDE04" to "Happy"
+            "sad", "sadness" -> "\uD83D\uDE22" to "Sad"
+            "angry", "anger" -> "\uD83D\uDE20" to "Angry"
+            "surprise", "surprised" -> "\uD83D\uDE2E" to "Surprised"
+            "fear", "fearful" -> "\uD83D\uDE28" to "Fear"
+            "disgust", "disgusted" -> "\uD83E\uDD22" to "Disgust"
+            "contempt" -> "\uD83D\uDE12" to "Contempt"
+            "neutral", "unknown", "" -> "\uD83D\uDE10" to "Neutral"
+            else -> "\uD83D\uDE10" to "Neutral"
         }
     }
 }

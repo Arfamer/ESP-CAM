@@ -11,6 +11,8 @@ import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
+import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -25,10 +27,12 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 class PeerConnectionWrapper(private val connectionId: String) {
 
     var onConnectionStateChange: ((PeerConnection.PeerConnectionState) -> Unit)? = null
+    var onControlMessage: ((String) -> Unit)? = null
 
     private var peerConnection: PeerConnection? = null
     private var videoTrack: VideoTrack? = null
     private var dataChannelFactory: (() -> Unit)? = null
+    private var controlDataChannel: org.webrtc.DataChannel? = null
 
     fun initialize(
         factory: PeerConnectionFactory,
@@ -56,7 +60,9 @@ class PeerConnectionWrapper(private val connectionId: String) {
             override fun onIceCandidatesRemoved(a: Array<out IceCandidate>?) = Unit
             override fun onAddStream(s: MediaStream?) = Unit
             override fun onRemoveStream(s: MediaStream?) = Unit
-            override fun onDataChannel(d: org.webrtc.DataChannel?) = Unit
+            override fun onDataChannel(d: org.webrtc.DataChannel?) {
+                bindDataChannel(d)
+            }
             override fun onRenegotiationNeeded() = Unit
             override fun onAddTrack(r: RtpReceiver?, s: Array<out MediaStream>?) = Unit
         })
@@ -113,7 +119,8 @@ class PeerConnectionWrapper(private val connectionId: String) {
      */
     fun prepareDataChannel(label: String = "control") {
         dataChannelFactory = {
-            peerConnection?.createDataChannel(label, org.webrtc.DataChannel.Init())
+            val channel = peerConnection?.createDataChannel(label, org.webrtc.DataChannel.Init())
+            bindDataChannel(channel)
         }
     }
 
@@ -126,6 +133,9 @@ class PeerConnectionWrapper(private val connectionId: String) {
     }
 
     fun close() {
+        controlDataChannel?.unregisterObserver()
+        controlDataChannel?.close()
+        controlDataChannel = null
         videoTrack?.dispose()
         videoTrack = null
         peerConnection?.close()
@@ -181,5 +191,24 @@ class PeerConnectionWrapper(private val connectionId: String) {
         val rest = payloads.filterNot { it in prioritized }
         lines[mLineIndex] = (header + prioritized + rest).joinToString(" ")
         return lines.joinToString("\r\n")
+    }
+
+    private fun bindDataChannel(channel: org.webrtc.DataChannel?) {
+        if (channel == null) return
+        controlDataChannel?.unregisterObserver()
+        controlDataChannel = channel
+        channel.registerObserver(object : org.webrtc.DataChannel.Observer {
+            override fun onBufferedAmountChange(previousAmount: Long) = Unit
+
+            override fun onStateChange() = Unit
+
+            override fun onMessage(buffer: org.webrtc.DataChannel.Buffer) {
+                if (buffer.binary) return
+                val bytes = ByteArray(buffer.data.remaining())
+                buffer.data.get(bytes)
+                val text = String(bytes, StandardCharsets.UTF_8)
+                onControlMessage?.invoke(text)
+            }
+        })
     }
 }
