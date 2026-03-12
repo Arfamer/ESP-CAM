@@ -1,4 +1,5 @@
 import asyncio
+import concurrent.futures
 import datetime
 import os
 import ssl
@@ -27,6 +28,7 @@ CASCADE_FILE = os.path.join(cv2.data.haarcascades, "haarcascade_frontalface_defa
 EMOTION_MODEL_FILE = os.path.join(BASE_DIR, "facial_expression_recognition_mobilefacenet_2022july.onnx")
 EMOTION_LABELS_7 = ["angry", "disgust", "fear", "happy", "neutral", "sad", "surprise"]
 EMOTION_LABELS_8 = ["neutral", "happy", "surprise", "sad", "angry", "disgust", "fear", "contempt"]
+DETECTION_FPS = 8.0
 
 
 class EmotionClassifier:
@@ -254,6 +256,30 @@ class FacePresenceDetector:
         return output, payload
 
 
+def draw_payload_overlay(frame_bgr, payload):
+    output = frame_bgr.copy()
+    detections = payload.get("detections", []) if payload else []
+    for det in detections:
+        bbox = det.get("bbox", [])
+        if len(bbox) != 4:
+            continue
+        x1, y1, x2, y2 = map(int, bbox)
+        label = str(det.get("label", "unknown"))
+        conf = float(det.get("confidence", 0.0))
+        cv2.rectangle(output, (x1, y1), (x2, y2), (60, 220, 80), 2)
+        cv2.putText(
+            output,
+            f"{label} {conf:.2f}",
+            (x1, max(20, y1 - 8)),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.5,
+            (255, 255, 255),
+            1,
+            cv2.LINE_AA,
+        )
+    return output
+
+
 # --- Генерация сертификата если его нет ---
 def generate_self_signed_cert():
     if os.path.exists(CERT_FILE) and os.path.exists(KEY_FILE):
@@ -344,50 +370,86 @@ async def offer(request):
     async def on_track(track):
         nonlocal yolo_disabled_logged
         print("Получен трек:", track.kind)
+        loop = asyncio.get_running_loop()
+        inference_executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        inference_future = None
+        infer_interval = 1.0 / max(1.0, DETECTION_FPS)
+        last_submit_ts = 0.0
         last_emit_ts = 0.0
-        while True:
-            try:
-                frame = await track.recv()
-            except MediaStreamError:
-                print("[Track] Поток завершен")
-                break
+        payload_cache = {
+            "emotion": "unknown",
+            "confidence": 0.0,
+            "detections": [],
+        }
+        try:
+            while True:
+                try:
+                    frame = await track.recv()
+                except MediaStreamError:
+                    print("[Track] Поток завершен")
+                    break
 
-            img = frame.to_ndarray(format="bgr24")
-            if processor is not None:
-                processed, payload = await asyncio.to_thread(processor.process_frame, img)
-            else:
-                if not yolo_disabled_logged:
-                    print("[YOLO] Отключен: модель не загрузилась, используется fallback-детектор лиц")
-                    yolo_disabled_logged = True
-                if fallback_detector is not None:
-                    processed, payload = await asyncio.to_thread(
-                        fallback_detector.detect_and_annotate,
-                        img,
-                        emotion_classifier,
+                img = frame.to_ndarray(format="bgr24")
+                now = time.time()
+
+                if inference_future is not None and inference_future.done():
+                    try:
+                        _, payload_cache = inference_future.result()
+                    except Exception as exc:
+                        print(f"[Infer] worker error: {exc}")
+                    finally:
+                        inference_future = None
+
+                if inference_future is None and (now - last_submit_ts) >= infer_interval:
+                    frame_for_infer = img.copy()
+                    if processor is not None:
+                        inference_future = loop.run_in_executor(
+                            inference_executor,
+                            processor.process_frame,
+                            frame_for_infer,
+                        )
+                    else:
+                        if not yolo_disabled_logged:
+                            print("[YOLO] Отключен: модель не загрузилась, используется fallback-детектор лиц")
+                            yolo_disabled_logged = True
+                        if fallback_detector is not None:
+                            inference_future = loop.run_in_executor(
+                                inference_executor,
+                                fallback_detector.detect_and_annotate,
+                                frame_for_infer,
+                                emotion_classifier,
+                            )
+                        else:
+                            inference_future = loop.run_in_executor(
+                                inference_executor,
+                                lambda frm: (
+                                    frm,
+                                    {"emotion": "unknown", "confidence": 0.0, "detections": []},
+                                ),
+                                frame_for_infer,
+                            )
+                    last_submit_ts = now
+
+                processed = draw_payload_overlay(img, payload_cache)
+                cv2.imshow("WebRTC Stream", processed)
+
+                if now - last_emit_ts >= 0.5:
+                    emotion = payload_cache["emotion"]
+                    confidence = payload_cache["confidence"]
+                    print(
+                        f"[YOLO] emotion={emotion}, confidence={confidence}, "
+                        f"detections={payload_cache['detections']}"
                     )
-                else:
-                    processed = img
-                    payload = {
-                        "emotion": "unknown",
-                        "confidence": 0.0,
-                        "detections": [],
-                    }
-            cv2.imshow("WebRTC Stream", processed)
+                    if control_channel is not None and control_channel.readyState == "open":
+                        control_channel.send(emotion)
+                    last_emit_ts = now
 
-            now = time.time()
-            if now - last_emit_ts >= 0.5:
-                emotion = payload["emotion"]
-                confidence = payload["confidence"]
-                print(
-                    f"[YOLO] emotion={emotion}, confidence={confidence}, "
-                    f"detections={payload['detections']}"
-                )
-                if control_channel is not None and control_channel.readyState == "open":
-                    control_channel.send(emotion)
-                last_emit_ts = now
-
-            if cv2.waitKey(1) == 27:
-                break
+                if cv2.waitKey(1) == 27:
+                    break
+        finally:
+            if inference_future is not None and not inference_future.done():
+                inference_future.cancel()
+            inference_executor.shutdown(wait=False, cancel_futures=True)
 
     await pc.setRemoteDescription(offer)
     answer = await pc.createAnswer()

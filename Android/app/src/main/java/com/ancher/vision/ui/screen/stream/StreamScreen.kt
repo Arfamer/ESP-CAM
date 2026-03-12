@@ -239,6 +239,9 @@ fun StreamScreen(
                     selectedFps = uiState.selectedFps,
                     serverAddress = uiState.serverAddress,
                     signalingPort = uiState.signalingPort,
+                    espEnabled = uiState.espEnabled,
+                    espAddress = uiState.espAddress,
+                    espPort = uiState.espPort,
                     preferHardwareH264 = uiState.preferHardwareH264,
                     sourceType = uiState.videoSourceType,
                     selectedFilePath = uiState.videoFilePath,
@@ -246,6 +249,9 @@ fun StreamScreen(
                     onFpsSelected = { viewModel.setFps(it, lifecycleOwner) },
                     onServerAddressChanged = viewModel::setServerAddress,
                     onSignalingPortChanged = viewModel::setSignalingPort,
+                    onEspEnabledChanged = viewModel::setEspEnabled,
+                    onEspAddressChanged = viewModel::setEspAddress,
+                    onEspPortChanged = viewModel::setEspPort,
                     onHardwareEncodingChanged = { viewModel.setHardwareEncoding(it, lifecycleOwner) },
                     onSourceSelected = { viewModel.setVideoSourceType(it, lifecycleOwner) },
                     onPickFile = { filePickerLauncher.launch("*/*") }
@@ -262,6 +268,9 @@ private fun SettingsPanel(
     selectedFps: Int,
     serverAddress: String,
     signalingPort: Int,
+    espEnabled: Boolean,
+    espAddress: String,
+    espPort: Int,
     preferHardwareH264: Boolean,
     sourceType: VideoSourceType,
     selectedFilePath: String,
@@ -269,6 +278,9 @@ private fun SettingsPanel(
     onFpsSelected: (Int) -> Unit,
     onServerAddressChanged: (String) -> Unit,
     onSignalingPortChanged: (Int) -> Unit,
+    onEspEnabledChanged: (Boolean) -> Unit,
+    onEspAddressChanged: (String) -> Unit,
+    onEspPortChanged: (Int) -> Unit,
     onHardwareEncodingChanged: (Boolean) -> Unit,
     onSourceSelected: (VideoSourceType) -> Unit,
     onPickFile: () -> Unit
@@ -306,6 +318,40 @@ private fun SettingsPanel(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
+            )
+
+            Text("ESP8266", style = MaterialTheme.typography.labelMedium)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Blink on Happy")
+                Switch(
+                    checked = espEnabled,
+                    onCheckedChange = onEspEnabledChanged
+                )
+            }
+            OutlinedTextField(
+                value = espAddress,
+                onValueChange = onEspAddressChanged,
+                label = { Text("ESP Address (IP)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = espPort.toString(),
+                onValueChange = { it.toIntOrNull()?.let(onEspPortChanged) },
+                label = { Text("ESP Port") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = "Endpoint: http://<ESP_IP>:<PORT>/blink",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Text("Resolution", style = MaterialTheme.typography.labelMedium)

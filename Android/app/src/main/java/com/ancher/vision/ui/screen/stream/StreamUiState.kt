@@ -20,6 +20,9 @@ data class StreamUiState(
     val selectedFps: Int = 30,
     val serverAddress: String = "192.168.1.100",
     val signalingPort: Int = 8765,
+    val espEnabled: Boolean = false,
+    val espAddress: String = "192.168.4.1",
+    val espPort: Int = 80,
     val preferHardwareH264: Boolean = true,
     val videoSourceType: VideoSourceType = VideoSourceType.CAMERA,
     val videoFilePath: String = ""

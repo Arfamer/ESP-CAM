@@ -44,6 +44,10 @@ class AppSettings @Inject constructor(
         val TURN_USERNAME         = stringPreferencesKey("turn_username")
         val TURN_CREDENTIAL       = stringPreferencesKey("turn_credential")
         val AUTH_TOKEN            = stringPreferencesKey("auth_token")
+        val ESP_ENABLED           = booleanPreferencesKey("esp_enabled")
+        val ESP_ADDRESS           = stringPreferencesKey("esp_address")
+        val ESP_PORT              = intPreferencesKey("esp_port")
+        val ESP_BLINK_PATH        = stringPreferencesKey("esp_blink_path")
     }
 
     val config: Flow<AppConfig> = context.dataStore.data
@@ -74,7 +78,11 @@ class AppSettings @Inject constructor(
                 turnUrl              = p[Keys.TURN_URL]              ?: "",
                 turnUsername         = p[Keys.TURN_USERNAME]         ?: "",
                 turnCredential       = p[Keys.TURN_CREDENTIAL]       ?: "",
-                authToken            = p[Keys.AUTH_TOKEN]            ?: ""
+                authToken            = p[Keys.AUTH_TOKEN]            ?: "",
+                espEnabled           = p[Keys.ESP_ENABLED]           ?: false,
+                espAddress           = p[Keys.ESP_ADDRESS]           ?: "192.168.4.1",
+                espPort              = p[Keys.ESP_PORT]              ?: 80,
+                espBlinkPath         = p[Keys.ESP_BLINK_PATH]        ?: "/blink"
             )
         }
 
@@ -101,6 +109,10 @@ class AppSettings @Inject constructor(
             p[Keys.TURN_USERNAME]         = cfg.turnUsername
             p[Keys.TURN_CREDENTIAL]       = cfg.turnCredential
             p[Keys.AUTH_TOKEN]            = cfg.authToken
+            p[Keys.ESP_ENABLED]           = cfg.espEnabled
+            p[Keys.ESP_ADDRESS]           = cfg.espAddress
+            p[Keys.ESP_PORT]              = cfg.espPort
+            p[Keys.ESP_BLINK_PATH]        = cfg.espBlinkPath
         }
     }
 

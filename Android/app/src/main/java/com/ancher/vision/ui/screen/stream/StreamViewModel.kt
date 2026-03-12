@@ -18,6 +18,7 @@ import com.ancher.vision.video.VideoSourceRouter
 import com.ancher.vision.webrtc.WebRtcCodecConfig
 import com.ancher.vision.webrtc.WebRtcManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +26,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import javax.inject.Inject
 
 @HiltViewModel
@@ -43,6 +47,8 @@ class StreamViewModel @Inject constructor(
     private var emojiDebounceJob: Job? = null
     private var serverAddressUpdateJob: Job? = null
     private var hasServerEmotionSignal: Boolean = false
+    private var lastEmotionWasHappy: Boolean = false
+    private val espHttpClient = OkHttpClient()
 
     init {
         viewModelScope.launch {
@@ -53,6 +59,9 @@ class StreamViewModel @Inject constructor(
                         selectedResolution = "${cfg.videoWidth}x${cfg.videoHeight}",
                         selectedFps = cfg.videoFps,
                         signalingPort = cfg.signalingPort,
+                        espEnabled = cfg.espEnabled,
+                        espAddress = cfg.espAddress,
+                        espPort = cfg.espPort,
                         preferHardwareH264 = cfg.preferHardwareH264,
                         videoSourceType = cfg.videoSourceType,
                         videoFilePath = cfg.videoFilePath
@@ -70,6 +79,11 @@ class StreamViewModel @Inject constructor(
                 val command = message.trim().ifBlank { "unknown" }
                 hasServerEmotionSignal = true
                 latestEmojiCandidate = mapServerEmotionToUi(command)
+                val isHappyNow = command.equals("happy", ignoreCase = true)
+                if (isHappyNow && !lastEmotionWasHappy) {
+                    sendEspBlinkOnHappy()
+                }
+                lastEmotionWasHappy = isHappyNow
                 _uiState.update { state ->
                     val updated = (listOf(command) + state.recentServerCommands).take(5)
                     state.copy(
@@ -159,6 +173,29 @@ class StreamViewModel @Inject constructor(
         }
     }
 
+    fun setEspEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val cfg = settingsRepository.getConfig()
+            settingsRepository.updateConfig(cfg.copy(espEnabled = enabled))
+        }
+    }
+
+    fun setEspAddress(value: String) {
+        val normalized = value.trim()
+        _uiState.update { it.copy(espAddress = normalized) }
+        viewModelScope.launch {
+            val cfg = settingsRepository.getConfig()
+            settingsRepository.updateConfig(cfg.copy(espAddress = normalized))
+        }
+    }
+
+    fun setEspPort(value: Int) {
+        viewModelScope.launch {
+            val cfg = settingsRepository.getConfig()
+            settingsRepository.updateConfig(cfg.copy(espPort = value))
+        }
+    }
+
     fun setVideoFilePath(path: String, lifecycleOwner: LifecycleOwner) {
         viewModelScope.launch {
             val cfg = settingsRepository.getConfig()
@@ -242,6 +279,7 @@ class StreamViewModel @Inject constructor(
             }
             hasServerEmotionSignal = false
             latestEmojiCandidate = "\uD83D\uDE10" to "Neutral"
+            lastEmotionWasHappy = false
         }
     }
 
@@ -345,6 +383,27 @@ class StreamViewModel @Inject constructor(
             "contempt" -> "\uD83D\uDE12" to "Contempt"
             "neutral", "unknown", "" -> "\uD83D\uDE10" to "Neutral"
             else -> "\uD83D\uDE10" to "Neutral"
+        }
+    }
+
+    private fun sendEspBlinkOnHappy() {
+        viewModelScope.launch {
+            val cfg = settingsRepository.getConfig()
+            if (!cfg.espEnabled || cfg.espAddress.isBlank()) return@launch
+            val normalizedPath = if (cfg.espBlinkPath.startsWith("/")) cfg.espBlinkPath else "/${cfg.espBlinkPath}"
+            val url = "http://${cfg.espAddress}:${cfg.espPort}$normalizedPath"
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val request = Request.Builder().url(url).get().build()
+                    espHttpClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            error("ESP request failed: ${response.code}")
+                        }
+                    }
+                }
+            }.onFailure { e ->
+                _uiState.update { it.copy(error = "ESP error: ${e.message}") }
+            }
         }
     }
 }

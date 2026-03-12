@@ -35,5 +35,11 @@ data class AppConfig(
     val turnCredential: String = "",
 
     // Auth (future: token-based signaling auth)
-    val authToken: String = ""
+    val authToken: String = "",
+
+    // ESP8266 control (blink on "happy")
+    val espEnabled: Boolean = false,
+    val espAddress: String = "192.168.4.1",
+    val espPort: Int = 80,
+    val espBlinkPath: String = "/blink"
 )
