@@ -43,6 +43,13 @@ android {
         compose = true
     }
 
+    sourceSets {
+        getByName("main") {
+            // Reuse shared Lottie files from Android/LOTTIE without manual copying.
+            assets.srcDirs("src/main/assets", "../LOTTIE")
+        }
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -68,6 +75,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons)
+    implementation("com.airbnb.android:lottie-compose:latest.release")
+    implementation("app.rive:rive-android:11.4.0")
+    implementation("androidx.startup:startup-runtime:1.1.1")
 
     // Lifecycle / ViewModel
     implementation(libs.lifecycle.viewmodel.compose)

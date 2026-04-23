@@ -25,6 +25,7 @@ import org.webrtc.EglBase
 import org.webrtc.NV21Buffer
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
+import org.webrtc.AudioSource
 import org.webrtc.VideoFrame
 import org.webrtc.VideoSource
 import javax.inject.Inject
@@ -65,13 +66,14 @@ class WebRtcManager @Inject constructor(
         _connectionStates.asStateFlow()
     private val _controlMessages = MutableSharedFlow<String>(
         replay = 0,
-        extraBufferCapacity = 32,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
+        extraBufferCapacity = 256,
+        onBufferOverflow = BufferOverflow.SUSPEND
     )
     val controlMessages: SharedFlow<String> = _controlMessages.asSharedFlow()
 
     private var eglBase: EglBase? = null
     private var factory: PeerConnectionFactory? = null
+    private var audioSource: AudioSource? = null
     private var videoSource: VideoSource? = null
     private var preferH264: Boolean = true
 
@@ -106,6 +108,7 @@ class WebRtcManager @Inject constructor(
             .createPeerConnectionFactory()
 
         // isScreencast = false → mobile camera source
+        audioSource = factory!!.createAudioSource(org.webrtc.MediaConstraints())
         videoSource = factory!!.createVideoSource(false)
 
         // Bridge CameraX frames → WebRTC VideoSource (runs on camera analysis thread)
@@ -129,11 +132,13 @@ class WebRtcManager @Inject constructor(
     ): Result<Unit> =
         runCatching {
             val factory = requireNotNull(factory) { "Call initialize() first" }
+            val audioSource = requireNotNull(audioSource) { "Audio source not initialized" }
             val videoSource = requireNotNull(videoSource)
 
             val wrapper = PeerConnectionWrapper(connectionId).apply {
                 initialize(
                     factory = factory,
+                    audioSource = audioSource,
                     videoSource = videoSource,
                     iceServers = peerInfo.iceConfig.toIceServers(),
                     streamConfig = streamConfig
@@ -143,7 +148,9 @@ class WebRtcManager @Inject constructor(
                     updateState(connectionId, peerInfo.hostAddress, state.name)
                 }
                 onControlMessage = { message ->
-                    _controlMessages.tryEmit(message)
+                    scope.launch {
+                        _controlMessages.emit(message)
+                    }
                 }
                 prepareDataChannel() // reserved for future bidirectional control/data
                 enablePreparedDataChannel()
@@ -172,6 +179,7 @@ class WebRtcManager @Inject constructor(
             scope.cancel()
         }
         signalingClient.close()
+        audioSource?.dispose()
         videoSource?.dispose()
         factory?.dispose()
         eglBase?.release()

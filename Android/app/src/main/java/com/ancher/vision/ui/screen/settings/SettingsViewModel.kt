@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.ancher.vision.domain.model.VideoSourceType
 import com.ancher.vision.domain.repository.SettingsRepository
 import com.ancher.vision.settings.model.AppConfig
+import com.ancher.vision.settings.model.AnimationEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,6 +74,9 @@ class SettingsViewModel @Inject constructor(
 
     fun toggleMediaPipe(enabled: Boolean) =
         _uiState.update { it.copy(config = it.config.copy(enableMediaPipe = enabled)) }
+
+    fun updateAnimationEngine(value: AnimationEngine) =
+        _uiState.update { it.copy(config = it.config.copy(animationEngine = value)) }
 
     fun toggleStun(enabled: Boolean) =
         _uiState.update { it.copy(config = it.config.copy(useStun = enabled)) }

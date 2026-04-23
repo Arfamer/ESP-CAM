@@ -1,0 +1,8 @@
+aiohttp>=3.9,<4
+aiortc>=1.9,<2
+av>=14.2,<15
+cryptography>=42,<45
+numpy>=1.26,<3
+opencv-python>=4.10,<5
+ultralytics>=8.4.1,<8.5
+vosk>=0.3.45,<0.4

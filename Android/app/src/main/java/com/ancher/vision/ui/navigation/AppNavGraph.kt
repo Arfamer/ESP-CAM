@@ -27,7 +27,7 @@ fun AppNavGraph(navController: NavHostController) {
             )
         }
         composable(Screen.Stream.route) {
-            StreamScreen(onBack = { navController.popBackStack() })
+            StreamScreen()
         }
         composable(Screen.Settings.route) {
             SettingsScreen(onBack = { navController.popBackStack() })

@@ -1,6 +1,7 @@
 package com.ancher.vision.video
 
 import android.util.Size
+import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.lifecycle.LifecycleOwner
 import com.ancher.vision.camera.CameraConfig
@@ -26,7 +27,12 @@ class CameraVideoSource @Inject constructor(
         cameraManager.start(
             config = CameraConfig(
                 resolution = Size(streamConfig.videoWidth, streamConfig.videoHeight),
-                fps = streamConfig.videoFps
+                fps = streamConfig.videoFps,
+                lensFacing = if (streamConfig.useFrontCamera) {
+                    CameraSelector.LENS_FACING_FRONT
+                } else {
+                    CameraSelector.LENS_FACING_BACK
+                }
             ),
             lifecycleOwner = lifecycleOwner,
             surfaceProvider = surfaceProvider

@@ -5,6 +5,7 @@ data class StreamConfig(
     val videoHeight: Int = 720,
     val videoFps: Int = 30,
     val videoBitrateKbps: Int = 2000,
+    val useFrontCamera: Boolean = false,
     val videoSourceType: VideoSourceType = VideoSourceType.CAMERA,
     val videoFilePath: String = "",
     val enableAudio: Boolean = false,

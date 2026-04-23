@@ -16,7 +16,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            VisionTheme {
+            VisionTheme(darkTheme = true) {
                 val navController = rememberNavController()
                 AppNavGraph(navController = navController)
             }

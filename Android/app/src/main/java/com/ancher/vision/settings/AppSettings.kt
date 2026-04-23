@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import com.ancher.vision.domain.model.MediaProcessingMode
 import com.ancher.vision.domain.model.VideoSourceType
+import com.ancher.vision.settings.model.AnimationEngine
 import com.ancher.vision.settings.model.AppConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +38,7 @@ class AppSettings @Inject constructor(
         val PREFER_HARDWARE_H264  = booleanPreferencesKey("prefer_hardware_h264")
         val ENABLE_MEDIAPIPE      = booleanPreferencesKey("enable_mediapipe")
         val MEDIA_PROCESSING_MODE = stringPreferencesKey("media_processing_mode")
+        val ANIMATION_ENGINE      = stringPreferencesKey("animation_engine")
         val USE_STUN              = booleanPreferencesKey("use_stun")
         val STUN_URL              = stringPreferencesKey("stun_url")
         val USE_TURN              = booleanPreferencesKey("use_turn")
@@ -45,6 +47,9 @@ class AppSettings @Inject constructor(
         val TURN_CREDENTIAL       = stringPreferencesKey("turn_credential")
         val AUTH_TOKEN            = stringPreferencesKey("auth_token")
         val ESP_ENABLED           = booleanPreferencesKey("esp_enabled")
+        val ESP_TRACKING_ENABLED  = booleanPreferencesKey("esp_tracking_enabled")
+        val ESP_VOICE_ENABLED     = booleanPreferencesKey("esp_voice_enabled")
+        val ESP_HAPPY_ENABLED     = booleanPreferencesKey("esp_happy_enabled")
         val ESP_ADDRESS           = stringPreferencesKey("esp_address")
         val ESP_PORT              = intPreferencesKey("esp_port")
         val ESP_BLINK_PATH        = stringPreferencesKey("esp_blink_path")
@@ -72,6 +77,9 @@ class AppSettings @Inject constructor(
                 mediaProcessingMode  = runCatching {
                     MediaProcessingMode.valueOf(p[Keys.MEDIA_PROCESSING_MODE] ?: "FACE")
                 }.getOrDefault(MediaProcessingMode.FACE),
+                animationEngine      = runCatching {
+                    AnimationEngine.valueOf(p[Keys.ANIMATION_ENGINE] ?: AnimationEngine.LOTTIE.name)
+                }.getOrDefault(AnimationEngine.LOTTIE),
                 useStun              = p[Keys.USE_STUN]              ?: false,
                 stunUrl              = p[Keys.STUN_URL]              ?: "stun:stun.l.google.com:19302",
                 useTurn              = p[Keys.USE_TURN]              ?: false,
@@ -80,6 +88,9 @@ class AppSettings @Inject constructor(
                 turnCredential       = p[Keys.TURN_CREDENTIAL]       ?: "",
                 authToken            = p[Keys.AUTH_TOKEN]            ?: "",
                 espEnabled           = p[Keys.ESP_ENABLED]           ?: false,
+                espTrackingEnabled   = p[Keys.ESP_TRACKING_ENABLED]  ?: false,
+                espVoiceEnabled      = p[Keys.ESP_VOICE_ENABLED]     ?: true,
+                espHappyEnabled      = p[Keys.ESP_HAPPY_ENABLED]     ?: true,
                 espAddress           = p[Keys.ESP_ADDRESS]           ?: "192.168.4.1",
                 espPort              = p[Keys.ESP_PORT]              ?: 80,
                 espBlinkPath         = p[Keys.ESP_BLINK_PATH]        ?: "/blink"
@@ -102,6 +113,7 @@ class AppSettings @Inject constructor(
             p[Keys.PREFER_HARDWARE_H264]  = cfg.preferHardwareH264
             p[Keys.ENABLE_MEDIAPIPE]      = cfg.enableMediaPipe
             p[Keys.MEDIA_PROCESSING_MODE] = cfg.mediaProcessingMode.name
+            p[Keys.ANIMATION_ENGINE]      = cfg.animationEngine.name
             p[Keys.USE_STUN]              = cfg.useStun
             p[Keys.STUN_URL]              = cfg.stunUrl
             p[Keys.USE_TURN]              = cfg.useTurn
@@ -110,6 +122,9 @@ class AppSettings @Inject constructor(
             p[Keys.TURN_CREDENTIAL]       = cfg.turnCredential
             p[Keys.AUTH_TOKEN]            = cfg.authToken
             p[Keys.ESP_ENABLED]           = cfg.espEnabled
+            p[Keys.ESP_TRACKING_ENABLED]  = cfg.espTrackingEnabled
+            p[Keys.ESP_VOICE_ENABLED]     = cfg.espVoiceEnabled
+            p[Keys.ESP_HAPPY_ENABLED]     = cfg.espHappyEnabled
             p[Keys.ESP_ADDRESS]           = cfg.espAddress
             p[Keys.ESP_PORT]              = cfg.espPort
             p[Keys.ESP_BLINK_PATH]        = cfg.espBlinkPath

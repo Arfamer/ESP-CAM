@@ -1,0 +1,40 @@
+# -----------------------------
+# Python
+# -----------------------------
+**/__pycache__/
+*.py[cod]
+
+# -----------------------------
+# AI models / binaries (keep local, do not push)
+# -----------------------------
+SERVER/models/**
+!SERVER/models/.gitkeep
+
+SERVER/*.gguf
+SERVER/*.pt
+SERVER/*.onnx
+SERVER/models/**/*.gguf
+SERVER/models/**/*.bin
+SERVER/models/**/*.pt
+SERVER/models/**/*.onnx
+SERVER/models/**/*.zip
+
+# -----------------------------
+# Build and IDE artifacts
+# -----------------------------
+**/.gradle/
+**/.gradle-home/
+**/build/
+
+Android/.idea/workspace.xml
+Android/.idea/caches/
+AndroidTest/.idea/workspace.xml
+AndroidTest/.idea/caches/
+
+# -----------------------------
+# Local temp/debug folders
+# -----------------------------
+_tmp_ultra_check/
+Android/tmp_rive_src_1140/
+Android/LOTTIE/rive-android-11.4.0/
+1212

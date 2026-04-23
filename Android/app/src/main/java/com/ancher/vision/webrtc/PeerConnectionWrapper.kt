@@ -9,6 +9,8 @@ import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpReceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
+import org.webrtc.AudioSource
+import org.webrtc.AudioTrack
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 import java.nio.ByteBuffer
@@ -30,12 +32,14 @@ class PeerConnectionWrapper(private val connectionId: String) {
     var onControlMessage: ((String) -> Unit)? = null
 
     private var peerConnection: PeerConnection? = null
+    private var audioTrack: AudioTrack? = null
     private var videoTrack: VideoTrack? = null
     private var dataChannelFactory: (() -> Unit)? = null
     private var controlDataChannel: org.webrtc.DataChannel? = null
 
     fun initialize(
         factory: PeerConnectionFactory,
+        audioSource: AudioSource,
         videoSource: VideoSource,
         iceServers: List<PeerConnection.IceServer>,
         streamConfig: StreamConfig
@@ -67,6 +71,9 @@ class PeerConnectionWrapper(private val connectionId: String) {
             override fun onAddTrack(r: RtpReceiver?, s: Array<out MediaStream>?) = Unit
         })
 
+        audioTrack = factory.createAudioTrack("audio_$connectionId", audioSource)
+        peerConnection?.addTrack(audioTrack!!, listOf("stream_$connectionId"))
+
         // Each PeerConnection gets its own VideoTrack backed by the shared VideoSource.
         // libwebrtc supports multiple VideoTracks from one VideoSource with no extra CPU cost.
         videoTrack = factory.createVideoTrack("video_$connectionId", videoSource)
@@ -77,7 +84,7 @@ class PeerConnectionWrapper(private val connectionId: String) {
     suspend fun createOffer(preferH264: Boolean): SessionDescription =
         suspendCancellableCoroutine { cont ->
             val constraints = MediaConstraints().apply {
-                mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "false"))
+                mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
                 mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "false"))
             }
             peerConnection?.createOffer(sdpObserverFor { sdp ->
@@ -136,6 +143,8 @@ class PeerConnectionWrapper(private val connectionId: String) {
         controlDataChannel?.unregisterObserver()
         controlDataChannel?.close()
         controlDataChannel = null
+        audioTrack?.dispose()
+        audioTrack = null
         videoTrack?.dispose()
         videoTrack = null
         peerConnection?.close()

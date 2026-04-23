@@ -24,6 +24,9 @@ data class AppConfig(
     val enableMediaPipe: Boolean = true,
     val mediaProcessingMode: MediaProcessingMode = MediaProcessingMode.FACE,
 
+    // UI animations
+    val animationEngine: AnimationEngine = AnimationEngine.LOTTIE,
+
     // ICE / STUN (LAN mode works without these)
     val useStun: Boolean = false,
     val stunUrl: String = "stun:stun.l.google.com:19302",
@@ -37,8 +40,11 @@ data class AppConfig(
     // Auth (future: token-based signaling auth)
     val authToken: String = "",
 
-    // ESP8266 control (blink on "happy")
+    // ESP8266 control
     val espEnabled: Boolean = false,
+    val espTrackingEnabled: Boolean = false,
+    val espVoiceEnabled: Boolean = true,
+    val espHappyEnabled: Boolean = true,
     val espAddress: String = "192.168.4.1",
     val espPort: Int = 80,
     val espBlinkPath: String = "/blink"

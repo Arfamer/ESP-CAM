@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ancher.vision.domain.model.VideoSourceType
+import com.ancher.vision.settings.model.AnimationEngine
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -198,6 +199,15 @@ fun SettingsScreen(
                 label = "Enable MediaPipe",
                 checked = uiState.config.enableMediaPipe,
                 onCheckedChange = viewModel::toggleMediaPipe
+            )
+            ToggleRow(
+                label = "Use Rive animations (instead of Lottie)",
+                checked = uiState.config.animationEngine == AnimationEngine.RIVE,
+                onCheckedChange = { enabled ->
+                    viewModel.updateAnimationEngine(
+                        if (enabled) AnimationEngine.RIVE else AnimationEngine.LOTTIE
+                    )
+                }
             )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
