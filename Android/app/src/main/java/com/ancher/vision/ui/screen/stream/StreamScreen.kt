@@ -510,6 +510,8 @@ fun StreamScreen(
                         espHappyEnabled = uiState.espHappyEnabled,
                         espAddress = uiState.espAddress,
                         espPort = uiState.espPort,
+                        isEspDiscoveryRunning = uiState.isEspDiscoveryRunning,
+                        espDiscoveryStatus = uiState.espDiscoveryStatus,
                         preferHardwareH264 = uiState.preferHardwareH264,
                         animationEngine = uiState.animationEngine,
                         sourceType = uiState.videoSourceType,
@@ -524,6 +526,7 @@ fun StreamScreen(
                         onEspHappyEnabledChanged = viewModel::setEspHappyEnabled,
                         onEspAddressChanged = viewModel::setEspAddress,
                         onEspPortChanged = viewModel::setEspPort,
+                        onFindEspClicked = viewModel::discoverEspAddress,
                         onHardwareEncodingChanged = { viewModel.setHardwareEncoding(it, lifecycleOwner) },
                         onAnimationEngineSelected = viewModel::setAnimationEngine,
                         onSourceSelected = { viewModel.setVideoSourceType(it, lifecycleOwner) },
@@ -1116,6 +1119,8 @@ private fun SettingsPanel(
     espHappyEnabled: Boolean,
     espAddress: String,
     espPort: Int,
+    isEspDiscoveryRunning: Boolean,
+    espDiscoveryStatus: String,
     preferHardwareH264: Boolean,
     animationEngine: AnimationEngine,
     sourceType: VideoSourceType,
@@ -1130,6 +1135,7 @@ private fun SettingsPanel(
     onEspHappyEnabledChanged: (Boolean) -> Unit,
     onEspAddressChanged: (String) -> Unit,
     onEspPortChanged: (Int) -> Unit,
+    onFindEspClicked: () -> Unit,
     onHardwareEncodingChanged: (Boolean) -> Unit,
     onAnimationEngineSelected: (AnimationEngine) -> Unit,
     onSourceSelected: (VideoSourceType) -> Unit,
@@ -1231,6 +1237,20 @@ private fun SettingsPanel(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+            OutlinedButton(
+                onClick = onFindEspClicked,
+                enabled = !isEspDiscoveryRunning,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isEspDiscoveryRunning) "Scanning ESP..." else "Find ESP in current subnet")
+            }
+            if (espDiscoveryStatus.isNotBlank()) {
+                Text(
+                    text = espDiscoveryStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             Text(
                 text = "Endpoint: http://<ESP_IP>:<PORT>/blink",
                 style = MaterialTheme.typography.bodySmall,

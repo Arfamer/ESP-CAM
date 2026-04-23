@@ -21,6 +21,9 @@ import com.ancher.vision.webrtc.WebRtcManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,13 +31,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 
 @HiltViewModel
@@ -74,6 +80,10 @@ class StreamViewModel @Inject constructor(
         private const val ESP_HTTP_CONNECT_TIMEOUT_MS = 800L
         private const val ESP_HTTP_READ_TIMEOUT_MS = 800L
         private const val ESP_HTTP_CALL_TIMEOUT_MS = 1200L
+        private const val ESP_DISCOVERY_CONNECT_TIMEOUT_MS = 250L
+        private const val ESP_DISCOVERY_READ_TIMEOUT_MS = 350L
+        private const val ESP_DISCOVERY_CALL_TIMEOUT_MS = 500L
+        private const val ESP_DISCOVERY_CONCURRENCY = 32
     }
 
     private val _uiState = MutableStateFlow(StreamUiState())
@@ -90,6 +100,7 @@ class StreamViewModel @Inject constructor(
     private var espSmoothedFaceXOnScreen: Float? = null
     private var latestConfig: AppConfig = AppConfig()
     private var trackingTickerJob: Job? = null
+    private var espDiscoveryJob: Job? = null
     private var espTrackingState: EspTrackingState = EspTrackingState.NO_FACE
     private val espRequestMutex = Mutex()
     private val espHttpClient = OkHttpClient.Builder()
@@ -97,6 +108,12 @@ class StreamViewModel @Inject constructor(
         .readTimeout(ESP_HTTP_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .writeTimeout(ESP_HTTP_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .callTimeout(ESP_HTTP_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        .build()
+    private val espDiscoveryHttpClient = OkHttpClient.Builder()
+        .connectTimeout(ESP_DISCOVERY_CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        .readTimeout(ESP_DISCOVERY_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        .writeTimeout(ESP_DISCOVERY_READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        .callTimeout(ESP_DISCOVERY_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .build()
 
     init {
@@ -291,7 +308,7 @@ class StreamViewModel @Inject constructor(
 
     fun setEspAddress(value: String) {
         val normalized = value.trim()
-        _uiState.update { it.copy(espAddress = normalized) }
+        _uiState.update { it.copy(espAddress = normalized, espDiscoveryStatus = "") }
         viewModelScope.launch {
             val cfg = settingsRepository.getConfig()
             settingsRepository.updateConfig(cfg.copy(espAddress = normalized))
@@ -302,6 +319,62 @@ class StreamViewModel @Inject constructor(
         viewModelScope.launch {
             val cfg = settingsRepository.getConfig()
             settingsRepository.updateConfig(cfg.copy(espPort = value))
+        }
+    }
+
+    fun discoverEspAddress() {
+        if (espDiscoveryJob?.isActive == true) return
+        espDiscoveryJob = viewModelScope.launch {
+            val state = _uiState.value
+            val subnet = extractSubnet(state.serverAddress) ?: extractSubnet(state.espAddress)
+            if (subnet == null) {
+                _uiState.update {
+                    it.copy(
+                        error = "ESP discovery: set server or ESP IPv4 address first.",
+                        espDiscoveryStatus = "Subnet is unknown."
+                    )
+                }
+                espDiscoveryJob = null
+                return@launch
+            }
+
+            _uiState.update {
+                it.copy(
+                    isEspDiscoveryRunning = true,
+                    espDiscoveryStatus = "Scanning ${subnet}.0/24 ...",
+                    error = null
+                )
+            }
+
+            val foundIp = runCatching { scanEspInSubnet(subnet) }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(error = "ESP discovery error: ${e.message}")
+                    }
+                }
+                .getOrNull()
+
+            if (foundIp != null) {
+                val cfg = settingsRepository.getConfig()
+                settingsRepository.updateConfig(cfg.copy(espAddress = foundIp))
+                latestConfig = cfg.copy(espAddress = foundIp)
+                _uiState.update {
+                    it.copy(
+                        espAddress = foundIp,
+                        isEspDiscoveryRunning = false,
+                        espDiscoveryStatus = "Found ESP: $foundIp",
+                        error = null
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        isEspDiscoveryRunning = false,
+                        espDiscoveryStatus = "ESP not found in ${subnet}.0/24"
+                    )
+                }
+            }
+            espDiscoveryJob = null
         }
     }
 
@@ -411,9 +484,51 @@ class StreamViewModel @Inject constructor(
     override fun onCleared() {
         super.onCleared()
         emojiDebounceJob?.cancel()
+        espDiscoveryJob?.cancel()
         stopTrackingTicker()
         videoSourceRouter.release()
         webRtcManager.release()
+    }
+
+    private fun extractSubnet(address: String): String? {
+        val parts = address.trim().split(".")
+        if (parts.size != 4) return null
+        val octets = parts.map { it.toIntOrNull() ?: return null }
+        if (octets.any { it !in 0..255 }) return null
+        return "${octets[0]}.${octets[1]}.${octets[2]}"
+    }
+
+    private suspend fun scanEspInSubnet(subnet: String): String? = coroutineScope {
+        val found = AtomicReference<String?>(null)
+        val semaphore = Semaphore(ESP_DISCOVERY_CONCURRENCY)
+
+        (1..254).map { host ->
+            async(Dispatchers.IO) {
+                if (found.get() != null) return@async
+                semaphore.withPermit {
+                    if (found.get() != null) return@withPermit
+                    val ip = "$subnet.$host"
+                    val request = Request.Builder()
+                        .url("http://$ip/")
+                        .get()
+                        .build()
+                    runCatching {
+                        espDiscoveryHttpClient.newCall(request).execute().use { response ->
+                            if (!response.isSuccessful) return@use
+                            val body = response.body?.string().orEmpty().lowercase()
+                            val isEsp = body.contains("esp8266 ready") ||
+                                body.contains("blink?times") ||
+                                (body.contains("esp8266") && body.contains("blink"))
+                            if (isEsp) {
+                                found.compareAndSet(null, ip)
+                            }
+                        }
+                    }
+                }
+            }
+        }.awaitAll()
+
+        found.get()
     }
 
     // ── Mapping helpers ───────────────────────────────────────────────────────

@@ -39,6 +39,8 @@ data class StreamUiState(
     val espHappyEnabled: Boolean = true,
     val espAddress: String = "192.168.4.1",
     val espPort: Int = 80,
+    val isEspDiscoveryRunning: Boolean = false,
+    val espDiscoveryStatus: String = "",
     val preferHardwareH264: Boolean = true,
     val animationEngine: AnimationEngine = AnimationEngine.LOTTIE,
     val videoSourceType: VideoSourceType = VideoSourceType.CAMERA,
