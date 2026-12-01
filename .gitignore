@@ -38,3 +38,9 @@ _tmp_ultra_check/
 Android/tmp_rive_src_1140/
 Android/LOTTIE/rive-android-11.4.0/
 1212
+
+# Локальные настройки и данные сборки
+/esp/wifi_secrets.h
+/Android/local.properties
+/Android/.kotlin/
+/SERVER/server-config.json
